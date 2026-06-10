@@ -1,0 +1,110 @@
+
+<!DOCTYPE html>
+<html lang="pt-pt">
+<head>
+    <meta charset="UTF-8">
+    <title>Dashboard de Custos AWS</title>
+    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+    <style>
+        :root { --primary: #2563eb; --bg: #f8fafc; --card: #ffffff; }
+        body { font-family: 'Segoe UI', system-ui, sans-serif; background: var(--bg); padding: 30px; margin: 0; }
+        .container { max-width: 1100px; margin: auto; display: grid; grid-template-columns: 1fr 1fr; gap: 25px; }
+        .card { background: var(--card); padding: 20px; border-radius: 12px; box-shadow: 0 4px 6px -1px rgba(0,0,0,0.1); }
+        h1 { grid-column: span 2; color: var(--primary); margin-bottom: 10px; }
+        .full { grid-column: span 2; }
+        h2 { font-size: 1.1rem; color: #475569; margin-top: 0; }
+    </style>
+</head>
+<body>
+    <div class="container">
+        <h1>Dashboard de Custos AWS</h1>
+        
+        <div class="card full">
+            <h2>Evolução de Custos (Últimos 90 Dias)</h2>
+            <canvas id="lineChart"></canvas>
+        </div>
+
+        <div class="card">
+            <h2>Distribuição por Nome de Conta</h2>
+            <canvas id="pieChart"></canvas>
+        </div>
+
+        <div class="card">
+            <h2>Total Acumulado por Recurso</h2>
+            <canvas id="barChart"></canvas>
+        </div>
+    </div>
+
+    <script>
+        const NOMES_CONTAS = {"1": "devoteam-aws-prd", "2": "devoteam-aws-e2e", "3": "devoteam-aws-tst", "4": "devoteam-aws-backups"};
+
+        async function loadData() {
+            try {
+                const response = await fetch('output.json');
+                const data = await response.json();
+                render(data);
+            } catch (e) {
+                console.error("Erro ao carregar JSON.");
+            }
+        }
+
+        function render(data) {
+            // Processamento Datas
+            const daily = {};
+            data.forEach(d => daily[d.usage_date] = (daily[d.usage_date] || 0) + d.cost);
+
+            // Processamento Contas
+            const accTotals = {};
+            data.forEach(d => {
+                const nome = NOMES_CONTAS[d.account] || "ID " + d.account;
+                accTotals[nome] = (accTotals[nome] || 0) + d.cost;
+            });
+
+            const labelsContas = Object.keys(accTotals);
+            const valoresContas = Object.values(accTotals);
+            const cores = ['#1e40af', '#10b981', '#f59e0b', '#ef4444'];
+
+            // 1. Gráfico de Linha
+            new Chart(document.getElementById('lineChart'), {
+                type: 'line',
+                data: {
+                    labels: Object.keys(daily).sort(),
+                    datasets: [{
+                        label: 'Custo Total Diário ($)',
+                        data: Object.values(daily),
+                        borderColor: '#2563eb',
+                        backgroundColor: 'rgba(37, 99, 235, 0.1)',
+                        fill: true,
+                        tension: 0.4
+                    }]
+                }
+            });
+
+            // 2. Gráfico de Pizza
+            new Chart(document.getElementById('pieChart'), {
+                type: 'doughnut',
+                data: {
+                    labels: labelsContas,
+                    datasets: [{ data: valoresContas, backgroundColor: cores }]
+                }
+            });
+
+            // 3. Gráfico de Barras
+            new Chart(document.getElementById('barChart'), {
+                type: 'bar',
+                data: {
+                    labels: labelsContas,
+                    datasets: [{
+                        label: 'Custo Total ($)',
+                        data: valoresContas,
+                        backgroundColor: cores
+                    }]
+                },
+                options: { scales: { y: { beginAtZero: true } } }
+            });
+        }
+
+        loadData();
+    </script>
+</body>
+</html>
